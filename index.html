@@ -1,4 +1,4 @@
-﻿
+
 
 <!DOCTYPE html>
 <html lang="en">
@@ -13,6 +13,9 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 
     <style>
+        .excel-export-button { display:inline-grid; place-items:center; width:40px; height:40px; padding:5px; border:1px solid #cfe7d7; border-radius:8px; background:#f3fbf5; cursor:pointer; flex:none; }
+        .excel-export-button:hover { background:#e4f4e8; border-color:#87c69a; }
+        .excel-export-button svg { width:28px; height:28px; }
         :root {
             --firm-green: #0ea5e9;
             --firm-green-dark: #0369a1;
@@ -835,7 +838,7 @@
                 <button type="button" onclick="applyQuickFilter('completed')">Completed</button>
             </div>
             <button type="button" class="calendar-pagination-button" onclick="openHolidayCalendar()" aria-label="Open Holiday Calendar">&#128197; Calendar</button>
-            <button type="button" id="team-admin-open-button" class="team-admin-button" onclick="openTeamAdmin()" hidden>&#128101; Attendance &amp; Holidays</button>
+            <button type="button" id="export-excel-button" class="excel-export-button" onclick="exportWorkflowToExcel()" title="Export all available workflow data to Excel" aria-label="Export all available workflow data to Excel"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="#217346" d="M18 3h11a2 2 0 0 1 2 2v22a2 2 0 0 1-2 2H18z"/><path fill="#185c37" d="M18 3h5v26h-5z"/><path fill="#107c41" d="M2 7a2 2 0 0 1 2-2h16v22H4a2 2 0 0 1-2-2z"/><path fill="#fff" d="m6.2 11 3.1 4.8 3.1-4.8h2.8l-4.4 6.5 4.5 6.5h-2.9l-3.1-4.9-3.1 4.9H3.4l4.5-6.5L3.5 11z"/></svg></button>
             <span class="pagination-status" id="pagination-status">Rows 1-100 of 1000</span>
         </div>
     </div>
@@ -1594,7 +1597,8 @@
             const activeJobs = indexList.filter(index => !isFinalWorkflowRow(storedData[index]));
             const finalJobs = indexList.filter(index => isFinalWorkflowRow(storedData[index]));
             const emptySlotCount = Math.max(0, TOTAL_LINES_LIMIT - indexList.length);
-            const emptySlots = Array.from({ length: emptySlotCount }, (_unused, slot) => `new-${slot}`);
+            const emptySlots = Array.from({ length: emptySlotCount }, (_unused, slot) => 
+ew-${slot}`);
             // Finalized jobs stay at the absolute bottom; new blank rows follow active jobs.
             indexList = [...activeJobs, ...emptySlots, ...finalJobs];
         }
@@ -1706,6 +1710,7 @@ const visibleSerialNumber = Number(pageStartIndex) + Number(visibleOffset) + 1;
                             <select class="data-input gst-${(rowData.gstStatus || '').toString().trim().toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')}" data-field="gstStatus" ${readOnlyAttribute}>
                                 <option value="" ${rowData.gstStatus === '' ? 'selected' : ''}>Select...</option>
                                 <option value="Filed" ${rowData.gstStatus === 'Filed' ? 'selected' : ''}>Filed</option>
+                                <option value="Filed by Client" ${rowData.gstStatus === 'Filed by Client' ? 'selected' : ''}>Filed by Client</option>
                                 <option value="Pending" ${rowData.gstStatus === 'Pending' ? 'selected' : ''}>Pending</option>
                                 <option value="No GST" ${rowData.gstStatus === 'No GST' ? 'selected' : ''}>No GST</option>
                             </select>
@@ -1759,6 +1764,32 @@ const visibleSerialNumber = Number(pageStartIndex) + Number(visibleOffset) + 1;
         updatePaginationControls(totalRows, firstRowNumber, lastRowNumber, totalPages);
     }
 
+    function exportWorkflowToExcel() {
+        const headers = ['#', 'Client Name', 'Job ID', 'Year End / ME / QE', 'Type', 'Allc. Date', 'Expt. Date', 'Bookkeeper', 'CRA Auth.', 'GST Status', 'Alloctd. To', 'Change Status', 'Priority'];
+        const fields = ['client', 'jobId', 'yearEnd', 'type', 'allocDate', 'expDate', 'bookkeeper', 'craAuth', 'gstStatus', 'allocTo', 'status', 'priority'];
+        const escapeCell = value => String(value == null ? '' : value).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        const rows = Object.keys(storedData).map(Number).sort((a, b) => a - b)
+            .filter(index => storedData[index] && canViewRow(storedData[index]) &&
+                (storedData[index].client || storedData[index].jobId || storedData[index].allocTo || storedData[index].status))
+            .map((index, offset) => {
+                const data = storedData[index];
+                const cells = [offset + 1, ...fields.map(field => field === 'yearEnd'
+                    ? [data.yearEnd, data.yearEndYear].filter(Boolean).join(' ')
+                    : data[field])];
+                const fill = data.priority === 'Urgent' ? '#fff1f2' : data.priority === 'High' ? '#fff8e6' : (offset % 2 ? '#f8fbff' : '#ffffff');
+                return `<tr>${cells.map(value => `<td style="background:${fill};border:1px solid #dce7f8;padding:6px 8px;color:#172b4d;">${escapeCell(value)}</td>`).join('')}</tr>`;
+            }).join('');
+        const table = `<table><thead><tr>${headers.map(label => `<th style="background:#eaf0ff;border:1px solid #cbd9ff;padding:9px 8px;color:#1d4ed8;font-weight:bold;">${label}</th>`).join('')}</tr></thead><tbody>${rows}</tbody></table>`;
+        const workbookHtml = `<!DOCTYPE html><html><head><meta charset="UTF-8"><style>table{border-collapse:collapse;font-family:Calibri,Arial,sans-serif;font-size:11pt}th{white-space:nowrap}</style></head><body>${table}</body></html>`;
+        const blob = new Blob(['\ufeff', workbookHtml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(blob);
+        link.download = `CTC_Workflow_${new Date().toISOString().slice(0, 10)}.xls`;
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+        setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    }
     function handleFilterChange(field, value) {
         activeFilters[field] = value;
         currentPage = 1;
