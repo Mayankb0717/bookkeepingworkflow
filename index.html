@@ -727,7 +727,7 @@
 <body class="auth-locked">
 
 <div class="login-screen">
-    <form class="login-panel" id="login-form">
+    <form class="login-panel" id="login-form" onsubmit="event.preventDefault(); if (typeof handleLoginSubmit === 'function') { handleLoginSubmit(event); } else { document.getElementById('login-error').textContent = 'Login script did not initialize. Reload this page and try again.'; } return false;">
         <h1>CTC Workflow Login</h1>
         <p>Use your assigned Supabase email and password to view allocated files.</p>
         <label for="login-email">Login ID</label>
@@ -1121,7 +1121,7 @@
     const EMAILJS_PUBLIC_KEY = "RzHAQ1CzyEimky9wP";
      const supabaseClient = window.supabase.createClient('https://grwgobmzgxunoekphkcz.supabase.co', 'sb_publishable_3BIYKo0MzVzGfAFNLxwsBw_wb7ZtvJG');
 
-    if(EMAILJS_PUBLIC_KEY && EMAILJS_PUBLIC_KEY !== "YOUR_PUBLIC_KEY") {
+    if (window.emailjs && typeof window.emailjs.init === 'function' && EMAILJS_PUBLIC_KEY && EMAILJS_PUBLIC_KEY !== "YOUR_PUBLIC_KEY") {
         emailjs.init({ publicKey: EMAILJS_PUBLIC_KEY });
     }
 
@@ -1488,7 +1488,7 @@
 
     async function initializeAuth() {
         const loginForm = document.getElementById('login-form');
-        if (loginForm) loginForm.addEventListener('submit', handleLoginSubmit);
+        // The form has an inline submit guard so it cannot fall through to a GET request.
 
         const { data } = await supabaseClient.auth.getSession();
         if (data && data.session && data.session.user) {
@@ -2251,8 +2251,15 @@ const visibleSerialNumber = Number(pageStartIndex) + Number(visibleOffset) + 1;
         await loadTeamHolidays();
     }
 
-    initializeTeamAdmin();
-    initializeAuth();
+    initializeAuth().catch(error => {
+        console.error("Login initialization failed:", error);
+        showLoggedOutState("Login service could not start. Check your connection and reload the page.");
+    });
+    try {
+        initializeTeamAdmin();
+    } catch (error) {
+        console.error("Team admin initialization failed:", error);
+    }
 function updateClock() {
     const now = new Date();
     // Formats time as HH:MM:SS
