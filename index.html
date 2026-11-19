@@ -1597,8 +1597,7 @@
             const activeJobs = indexList.filter(index => !isFinalWorkflowRow(storedData[index]));
             const finalJobs = indexList.filter(index => isFinalWorkflowRow(storedData[index]));
             const emptySlotCount = Math.max(0, TOTAL_LINES_LIMIT - indexList.length);
-            const emptySlots = Array.from({ length: emptySlotCount }, (_unused, slot) => 
-ew-${slot}`);
+            const emptySlots = Array.from({ length: emptySlotCount }, (_unused, slot) => `new-${slot}`);
             // Finalized jobs stay at the absolute bottom; new blank rows follow active jobs.
             indexList = [...activeJobs, ...emptySlots, ...finalJobs];
         }
